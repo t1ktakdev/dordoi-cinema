@@ -1,3 +1,4 @@
+import { mountOffline } from './offline-fixture.mjs';
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
@@ -8,7 +9,8 @@ const screenshotDir =
   process.env.CINEMA_SCREENSHOTS || path.resolve("screenshots");
 await fs.mkdir(screenshotDir, { recursive: true });
 const browser = await chromium.launch({
-  executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe",
+  executablePath: process.env.CINEMA_CHROMIUM || undefined,
+  chromiumSandbox: true,
   headless: true,
 });
 const errors = [];
@@ -16,6 +18,7 @@ const desktop = await browser.newContext({
   viewport: { width: 1440, height: 1000 },
   reducedMotion: "reduce",
 });
+await mountOffline(desktop);
 const page = await desktop.newPage();
 page.on("pageerror", (e) => errors.push(e.message));
 const check = (condition, name) => {
@@ -218,10 +221,13 @@ try {
     "The issued ticket retains the order but stores no contacts",
   );
   await capture(page, "new-desktop-ticket");
+  await page.evaluate((valid) => {
+    localStorage.setItem("dc_demo_tickets", JSON.stringify([null, ...valid, ...valid]));
+  }, stored);
   await page.reload();
   check(
     (await page.locator(".ticket-visual").count()) === 1,
-    "The issued ticket survives a reload",
+    "One ticket survives a reload with a damaged record and duplicate",
   );
   await clickNav(page, "О кинотеатре");
   await page.locator(".faq-item").first().getByRole("button").click();
@@ -241,6 +247,7 @@ try {
     hasTouch: true,
     reducedMotion: "reduce",
   });
+  await mountOffline(mobile);
   const phone = await mobile.newPage();
   phone.on("pageerror", (e) => errors.push(e.message));
   await phone.goto(base);

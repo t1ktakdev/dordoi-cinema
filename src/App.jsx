@@ -21,21 +21,16 @@ import {
 import { QRCodeSVG } from "qrcode.react";
 import { movies, days, dateName, baseSession, publicAsset } from "./data.js";
 
+import { historyLimit, parseHistory, parseRoute, ticketKey } from "./tickets.js";
+
 const official = "https://cinematica.kg/cinema/6";
 const catalogSource =
   "https://kg.kinoafisha.info/bishkek/cinema/8327039/schedule/";
 const money = (n) => new Intl.NumberFormat("ru-RU").format(n) + " сом";
-const readRoute = () =>
-  decodeURIComponent(window.location.hash.replace(/^#\/?/, "")) || "home";
+const readRoute = () => parseRoute(window.location.hash);
 const readTickets = () => {
   try {
-    const saved = JSON.parse(localStorage.getItem("dc_demo_tickets") || "[]");
-    return Array.isArray(saved)
-      ? saved.filter(
-          (t) =>
-            movies.some((m) => m.id === t.movieId) && Array.isArray(t.seats),
-        )
-      : [];
+    return parseHistory(localStorage.getItem(ticketKey));
   } catch {
     return [];
   }
@@ -427,6 +422,7 @@ export default function App() {
   const [session, setSession] = useState(null);
   const [selected, setSelected] = useState([]);
   const [tickets, setTickets] = useState(readTickets);
+  const [savedLocally, setSavedLocally] = useState(true);
   const [activeTicket, setActiveTicket] = useState(null);
   const [client, setClient] = useState({ name: "", email: "", phone: "" });
   const [formError, setFormError] = useState("");
@@ -533,11 +529,12 @@ export default function App() {
       total,
       created: new Date().toISOString(),
     };
-    const next = [ticket, ...tickets].slice(0, 20);
+    const next = [ticket, ...tickets].slice(0, historyLimit);
     try {
-      localStorage.setItem("dc_demo_tickets", JSON.stringify(next));
+      localStorage.setItem(ticketKey, JSON.stringify(next));
+      setSavedLocally(true);
     } catch {
-      /* Storage can be unavailable in private browsing. */
+      setSavedLocally(false);
     }
     setTickets(next);
     setActiveTicket(ticket);
@@ -1191,7 +1188,9 @@ export default function App() {
             {pageHeading(
               null,
               route === "ticket" ? "Билет готов" : "Мои билеты",
-              route === "ticket"
+              !savedLocally
+                ? "Сохранить на устройстве не удалось. Новый билет доступен только до перезагрузки страницы."
+                : route === "ticket"
                 ? "Сохранён на этом устройстве. Учебный билет не действителен для входа."
                 : "Ваши демонстрационные билеты на этом устройстве.",
             )}
