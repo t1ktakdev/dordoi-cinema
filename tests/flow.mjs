@@ -1,10 +1,11 @@
+import { mountOffline } from './offline-fixture.mjs';
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
-import fs from "node:fs/promises";
 
 const base = process.env.CINEMA_TEST_URL || "http://127.0.0.1:5173/";
 const browser = await chromium.launch({
-  executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe",
+  executablePath: process.env.CINEMA_CHROMIUM || undefined,
+  chromiumSandbox: true,
   headless: true,
 });
 const failures = [];
@@ -14,6 +15,7 @@ async function test(name, run) {
     isMobile: true,
     hasTouch: true,
   });
+  await mountOffline(context);
   const page = await context.newPage();
   try {
     await page.goto(base);
@@ -70,6 +72,11 @@ await test("Дата доступна до выбора сеанса на гла
     .getByRole("button", { name: /09.*окт/ })
     .count();
   assert.ok(dateButtons > 0, "На главной нет явного выбора даты");
+});
+await test("Повреждённый фрагмент ссылки открывает афишу", async (page) => {
+  await page.goto(base + "#/%");
+  await page.reload();
+  await page.locator(".now-section").waitFor({ timeout: 5000 });
 });
 await browser.close();
 if (failures.length) process.exitCode = 1;
